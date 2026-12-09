@@ -108,7 +108,6 @@ public class HandlerExtractor {
 
             } else {
 
-                // Check explicit imports.
                 for (var importDeclaration : compilationUnit.getImports()) {
 
                     if (importDeclaration.isAsterisk()) {
@@ -127,7 +126,6 @@ public class HandlerExtractor {
                     }
                 }
 
-                // Check java.lang classes.
                 if (!foundImport && isJavaLangClass(exceptionName)) {
 
                     resolvedName = "java.lang." + exceptionName;

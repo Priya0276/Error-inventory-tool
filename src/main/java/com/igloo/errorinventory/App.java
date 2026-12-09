@@ -1,9 +1,5 @@
 package com.igloo.errorinventory;
 
-/**
- * Hello world!
- *
- */
 public class App 
 {
     public static void main( String[] args )

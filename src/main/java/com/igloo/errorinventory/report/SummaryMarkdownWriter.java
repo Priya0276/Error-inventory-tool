@@ -50,17 +50,11 @@ public class SummaryMarkdownWriter {
 
         summary.append("## Issue Summary\n");
         appendIssueCount(summary, issues,
-                "DUPLICATE_CODE", "Duplicate codes");
+                "DIFFERENT_ERROR_CODES_SAME_MESSAGE",
+                "Different error codes with the same message");
         appendIssueCount(summary, issues,
-                "ENTRY_VALUE_MISMATCH", "Entry value mismatches");
-        appendIssueCount(summary, issues,
-                "ENUM_ENTRY_SET_MISMATCH", "Enum entry-set mismatches");
-        appendIssueCount(summary, issues,
-                "NON_CONFORMING_CODE_PATTERN",
-                "Non-conforming code patterns");
-        appendIssueCount(summary, issues,
-                "INCONSISTENT_ENUM_NAMING",
-                "Inconsistent enum naming");
+                "SAME_ERROR_CODE_DIFFERENT_MESSAGES",
+                "Same error code with different messages");
         appendIssueCount(summary, issues,
                 "EXCEPTION_WITHOUT_HANDLER",
                 "Exceptions without handlers");

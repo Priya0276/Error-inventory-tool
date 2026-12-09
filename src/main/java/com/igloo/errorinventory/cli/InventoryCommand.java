@@ -87,18 +87,14 @@ public class InventoryCommand implements Runnable {
 
             List<Path> repositoriesToScan = new ArrayList<>();
 
-            // STEP 1: Identify repositories to scan
-
             if (repo != null && !repo.isBlank()) {
 
-                // Scan only the repository supplied through --repo
                 repositoriesToScan.add(
                         locator.findRepository(reposRootPath, repo)
                 );
 
             } else {
 
-                // No --repo supplied: scan all five repositories
                 for (String repositoryName : REPOSITORY_NAMES) {
 
                     Path candidatePath =
@@ -133,8 +129,6 @@ public class InventoryCommand implements Runnable {
             }
 
 
-            // STEP 2: Prepare shared extractors and result lists
-
         List<ErrorCodeEntry> errorCodeEntries = new ArrayList<>();
         List<ExceptionEntry> exceptionEntries = new ArrayList<>();
         List<HandlerEntry> handlerEntries = new ArrayList<>();
@@ -156,8 +150,6 @@ public class InventoryCommand implements Runnable {
             JavaSourceParser sourceParser = new JavaSourceParser();
             HandlerExtractor handlerExtractor = new HandlerExtractor();
             StatusUsageExtractor statusUsageExtractor = new StatusUsageExtractor();
-
-            // STEP 3: Scan each repository
 
             for (Path repositoryPath : repositoriesToScan) {
                 String statsRepositoryName =
@@ -213,7 +205,6 @@ public class InventoryCommand implements Runnable {
                             successfullyParsed++;
                             repositoryStats.successfullyParsed++;
 
-                            // Count top-level Java declarations
                             for (TypeDeclaration<?> type :
                                     compilationUnit.getTypes()) {
 
@@ -246,7 +237,6 @@ public class InventoryCommand implements Runnable {
                             String repositoryName =
                                     repositoryPath.getFileName().toString();
 
-                            // Extract exception handlers
                             handlerEntries.addAll(
                                     handlerExtractor.extract(
                                             compilationUnit,
@@ -256,7 +246,6 @@ public class InventoryCommand implements Runnable {
                                     )
                             );
 
-                            // Extract HTTP status constants from exception handlers
                                 statusUsageEntries.addAll(
                                         statusUsageExtractor.extract(
                                                 compilationUnit,
@@ -264,7 +253,6 @@ public class InventoryCommand implements Runnable {
                                         )
                                 );
 
-                            // Extract exception classes
                             for (ClassOrInterfaceDeclaration classDeclaration :
                                     compilationUnit.findAll(
                                             ClassOrInterfaceDeclaration.class
@@ -292,7 +280,6 @@ exceptionEntries.add(
                                 }
                             }
 
-                            // Extract error-code enum entries
                             for (EnumDeclaration enumDeclaration :
                                     compilationUnit.findAll(
                                             EnumDeclaration.class
@@ -352,8 +339,6 @@ exceptionEntries.add(
                 }
             }
 
-            // STEP 3.5: Detect issues across scanned repositories
-
 System.out.println("\n--- Issue Detection ---");
 
 List<IssueEntry> issueEntries =
@@ -367,8 +352,6 @@ System.out.println(
         "Total issues detected: " + issueEntries.size()
 );
 
-// STEP 4: Generate separate reports for each repository
-
 System.out.println("\n--- Report Generation ---");
 
 for (Path repositoryPath : repositoriesToScan) {
@@ -376,11 +359,9 @@ for (Path repositoryPath : repositoriesToScan) {
     String currentRepositoryName =
             repositoryPath.getFileName().toString();
 
-    // Create a separate output folder for this repository
     Path repositoryOutputPath =
             outputPath.resolve(currentRepositoryName);
 
-    // Collect error-code entries for this repository
     List<ErrorCodeEntry> repositoryErrorCodeEntries =
             new ArrayList<>();
 
@@ -390,7 +371,6 @@ for (Path repositoryPath : repositoriesToScan) {
         }
     }
 
-    // Collect exception entries for this repository
     List<ExceptionEntry> repositoryExceptionEntries =
             new ArrayList<>();
 
@@ -400,7 +380,6 @@ for (Path repositoryPath : repositoriesToScan) {
         }
     }
 
-    // Collect handler entries for this repository
     List<HandlerEntry> repositoryHandlerEntries =
             new ArrayList<>();
 
@@ -410,7 +389,6 @@ for (Path repositoryPath : repositoriesToScan) {
         }
     }
 
-    // Collect HTTP status usages for this repository
 List<StatusUsageEntry> repositoryStatusUsageEntries =
         new ArrayList<>();
 
@@ -421,7 +399,6 @@ for (StatusUsageEntry entry : statusUsageEntries) {
     }
 }
 
-// Collect issues belonging to this repository
 List<IssueEntry> repositoryIssueEntries =
         new ArrayList<>();
 
@@ -553,8 +530,6 @@ try {
 }
 }
 
-
-            // STEP 5: Print final analysis
 
             System.out.println("\n--- Repository Analysis ---");
 

@@ -10,7 +10,6 @@ public class ErrorCodeEntry {
     private final String codeValue;
     private final String errorMessage;
 
-    // Retains compatibility with existing code and tests.
     public ErrorCodeEntry(
             String repo,
             String enumClass,
@@ -21,7 +20,6 @@ public class ErrorCodeEntry {
         this(repo, enumClass, file, entryName, codeValue, "");
     }
 
-    // Constructor including the error message.
     public ErrorCodeEntry(
             String repo,
             String enumClass,

@@ -1,7 +1,8 @@
-
 package com.igloo.errorinventory.issue;
 
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -17,10 +18,6 @@ class IssueDetectorTest {
 
     private final IssueDetector detector = new IssueDetector();
 
-    // ---------------------------------------------------------
-    // TEST 1: No issues for empty input.
-    // ---------------------------------------------------------
-
     @Test
     void shouldReturnNoIssuesForEmptyInput() {
 
@@ -33,58 +30,44 @@ class IssueDetectorTest {
         assertTrue(issues.isEmpty());
     }
 
-    // ---------------------------------------------------------
-    // TEST 2: Duplicate code values within the same enum.
-    // ---------------------------------------------------------
-
     @Test
-    void shouldDetectDuplicateCodeValuesWithinSameEnum() {
+    void shouldDetectSameMessageForDifferentCodesAcrossRepositories() {
 
         List<ErrorCodeEntry> errorCodes = List.of(
                 errorCode(
                         "benefits",
                         "BenefitsErrorCodes",
-                        "BenefitsErrorCodes.java",
+                        "BalanceCodes.java",
                         "BALANCE_ERROR",
-                        "IMS001"
+                        "IMS001",
+                        "Shared message"
                 ),
                 errorCode(
-                        "benefits",
-                        "BenefitsErrorCodes",
-                        "BenefitsErrorCodes.java",
+                        "settlement",
+                        "SettlementErrorCodes",
+                        "SettlementCodes.java",
                         "ACCOUNT_ERROR",
-                        "IMS001"
+                        "IMS002",
+                        "Shared message"
                 )
         );
 
-        List<IssueEntry> issues = detector.detectAll(
-                errorCodes,
-                List.of(),
-                List.of()
+        List<IssueEntry> findings = issuesOfType(
+                detector.detectAll(errorCodes, List.of(), List.of()),
+                "DIFFERENT_ERROR_CODES_SAME_MESSAGE"
         );
 
-        List<IssueEntry> duplicates =
-                issuesOfType(issues, "DUPLICATE_CODE");
-
-        assertEquals(1, duplicates.size());
-        assertEquals("benefits", duplicates.get(0).getRepo());
-        assertTrue(
-                duplicates.get(0).getDetails().contains("IMS001")
-        );
-        assertTrue(
-                duplicates.get(0).getDetails().contains("BALANCE_ERROR")
-        );
-        assertTrue(
-                duplicates.get(0).getDetails().contains("ACCOUNT_ERROR")
-        );
+        assertEquals(1, findings.size());
+        assertTrue(findings.get(0).getDetails().contains("IMS001"));
+        assertTrue(findings.get(0).getDetails().contains("IMS002"));
+        assertTrue(findings.get(0).getDetails().contains("benefits"));
+        assertTrue(findings.get(0).getDetails().contains("settlement"));
+        assertTrue(findings.get(0).getDetails().contains("BalanceCodes.java"));
+        assertTrue(findings.get(0).getDetails().contains("SettlementCodes.java"));
     }
 
-    // ---------------------------------------------------------
-    // TEST 3: Same entry name with different values across repos.
-    // ---------------------------------------------------------
-
     @Test
-    void shouldDetectEntryValueMismatchAcrossRepositories() {
+    void shouldDetectSameCodeWithDifferentMessagesAcrossRepositories() {
 
         List<ErrorCodeEntry> errorCodes = List.of(
                 errorCode(
@@ -92,140 +75,34 @@ class IssueDetectorTest {
                         "BenefitsErrorCodes",
                         "BenefitsErrorCodes.java",
                         "BALANCE_ERROR",
-                        "IMS001"
+                        "IMS001",
+                        "Balance unavailable"
                 ),
                 errorCode(
                         "settlement",
-                        "BenefitsErrorCodes",
-                        "BenefitsErrorCodes.java",
-                        "BALANCE_ERROR",
-                        "IMS002"
-                )
-        );
-
-        List<IssueEntry> issues = detector.detectAll(
-                errorCodes,
-                List.of(),
-                List.of()
-        );
-
-        List<IssueEntry> mismatches =
-                issuesOfType(issues, "ENTRY_VALUE_MISMATCH");
-
-        assertEquals(2, mismatches.size());
-
-        assertTrue(
-                mismatches.stream().anyMatch(
-                        issue -> issue.getRepo().equals("benefits")
-                )
-        );
-
-        assertTrue(
-                mismatches.stream().anyMatch(
-                        issue -> issue.getRepo().equals("settlement")
-                )
-        );
-    }
-
-    // ---------------------------------------------------------
-    // TEST 4: Same enum with different entry sets across repos.
-    // ---------------------------------------------------------
-
-    @Test
-    void shouldDetectDifferentEnumEntrySetsAcrossRepositories() {
-
-        List<ErrorCodeEntry> errorCodes = List.of(
-                errorCode(
-                        "benefits",
-                        "BenefitsErrorCodes",
-                        "BenefitsErrorCodes.java",
-                        "BALANCE_ERROR",
-                        "IMS001"
-                ),
-                errorCode(
-                        "settlement",
-                        "BenefitsErrorCodes",
-                        "BenefitsErrorCodes.java",
+                        "SettlementErrorCodes",
+                        "SettlementErrorCodes.java",
                         "SETTLEMENT_ERROR",
-                        "IMS002"
+                        "IMS001",
+                        "Settlement unavailable"
                 )
         );
 
-        List<IssueEntry> issues = detector.detectAll(
-                errorCodes,
-                List.of(),
-                List.of()
+        List<IssueEntry> findings = issuesOfType(
+                detector.detectAll(errorCodes, List.of(), List.of()),
+                "SAME_ERROR_CODE_DIFFERENT_MESSAGES"
         );
 
-        List<IssueEntry> mismatches =
-                issuesOfType(issues, "ENUM_ENTRY_SET_MISMATCH");
-
-        assertEquals(2, mismatches.size());
+        assertEquals(1, findings.size());
+        assertTrue(findings.get(0).getDetails().contains("IMS001"));
+        assertTrue(findings.get(0).getDetails().contains("Balance unavailable"));
+        assertTrue(findings.get(0).getDetails().contains("Settlement unavailable"));
+        assertTrue(findings.get(0).getDetails().contains("benefits"));
+        assertTrue(findings.get(0).getDetails().contains("settlement"));
     }
 
-    // ---------------------------------------------------------
-    // TEST 5: Error codes that do not follow the dominant pattern.
-    // ---------------------------------------------------------
-
     @Test
-    void shouldDetectNonConformingCodePatterns() {
-
-        List<ErrorCodeEntry> errorCodes = List.of(
-                errorCode(
-                        "benefits",
-                        "BenefitsErrorCodes",
-                        "BenefitsErrorCodes.java",
-                        "ERROR_ONE",
-                        "IMS001"
-                ),
-                errorCode(
-                        "benefits",
-                        "BenefitsErrorCodes",
-                        "BenefitsErrorCodes.java",
-                        "ERROR_TWO",
-                        "IMS002"
-                ),
-                errorCode(
-                        "benefits",
-                        "BenefitsErrorCodes",
-                        "BenefitsErrorCodes.java",
-                        "ERROR_THREE",
-                        "IMS003"
-                ),
-                errorCode(
-                        "benefits",
-                        "BenefitsErrorCodes.java",
-                        "BenefitsErrorCodes.java",
-                        "ERROR_FOUR",
-                        "ABC1"
-                )
-        );
-
-        List<IssueEntry> issues = detector.detectAll(
-                errorCodes,
-                List.of(),
-                List.of()
-        );
-
-        List<IssueEntry> patternIssues =
-                issuesOfType(
-                        issues,
-                        "NON_CONFORMING_CODE_PATTERN"
-                );
-
-        assertEquals(1, patternIssues.size());
-
-        assertTrue(
-                patternIssues.get(0).getDetails().contains("ABC1")
-        );
-    }
-
-    // ---------------------------------------------------------
-    // TEST 6: Inconsistent naming styles within the same enum.
-    // ---------------------------------------------------------
-
-    @Test
-    void shouldDetectInconsistentEnumNamingStyles() {
+    void shouldIgnoreEntryAndEnumNamesWhenCodeAndMessageMatch() {
 
         List<ErrorCodeEntry> errorCodes = List.of(
                 errorCode(
@@ -233,28 +110,16 @@ class IssueDetectorTest {
                         "BenefitsErrorCodes",
                         "BenefitsErrorCodes.java",
                         "BALANCE_ERROR",
-                        "IMS001"
+                        "IMS001",
+                        "Shared message"
                 ),
                 errorCode(
-                        "benefits",
-                        "BenefitsErrorCodes",
-                        "BenefitsErrorCodes.java",
-                        "ACCOUNT_ERROR",
-                        "IMS002"
-                ),
-                errorCode(
-                        "benefits",
-                        "BenefitsErrorCodes",
-                        "BenefitsErrorCodes.java",
-                        "CUSTOMER_ERROR",
-                        "IMS003"
-                ),
-                errorCode(
-                        "benefits",
-                        "BenefitsErrorCodes",
-                        "BenefitsErrorCodes.java",
-                        "balanceError",
-                        "IMS004"
+                        "settlement",
+                        "SettlementErrorCodes",
+                        "SettlementErrorCodes.java",
+                        "SETTLEMENT_FAILURE",
+                        "IMS001",
+                        "Shared message"
                 )
         );
 
@@ -264,23 +129,161 @@ class IssueDetectorTest {
                 List.of()
         );
 
-        List<IssueEntry> namingIssues =
-                issuesOfType(
-                        issues,
-                        "INCONSISTENT_ENUM_NAMING"
-                );
-
-        assertEquals(1, namingIssues.size());
-
-        assertTrue(
-                namingIssues.get(0).getDetails()
-                        .contains("balanceError")
-        );
+        assertNoErrorCodeIssues(issues);
     }
 
-    // ---------------------------------------------------------
-    // TEST 7: Locally defined exception without a handler.
-    // ---------------------------------------------------------
+    @Test
+    void shouldNotFlagDifferentCodesWithDifferentMessages() {
+
+        List<ErrorCodeEntry> errorCodes = List.of(
+                errorCode(
+                        "benefits",
+                        "BenefitsErrorCodes",
+                        "BenefitsErrorCodes.java",
+                        "BALANCE_ERROR",
+                        "IMS001",
+                        "Balance unavailable"
+                ),
+                errorCode(
+                        "settlement",
+                        "SettlementErrorCodes",
+                        "SettlementErrorCodes.java",
+                        "SETTLEMENT_ERROR",
+                        "IMS002",
+                        "Settlement unavailable"
+                )
+        );
+
+        List<IssueEntry> issues = detector.detectAll(
+                errorCodes,
+                List.of(),
+                List.of()
+        );
+
+        assertNoErrorCodeIssues(issues);
+    }
+
+    @Test
+    void shouldIgnoreBlankAndMissingMessages() {
+
+        List<ErrorCodeEntry> errorCodes = List.of(
+                errorCode(
+                        "benefits",
+                        "BenefitsErrorCodes",
+                        "BenefitsErrorCodes.java",
+                        "EMPTY_MESSAGE",
+                        "IMS001",
+                        ""
+                ),
+                errorCode(
+                        "settlement",
+                        "SettlementErrorCodes",
+                        "SettlementErrorCodes.java",
+                        "WHITESPACE_MESSAGE",
+                        "IMS002",
+                        " \t "
+                ),
+                errorCode(
+                        "member",
+                        "MemberErrorCodes",
+                        "MemberErrorCodes.java",
+                        "MISSING_MESSAGE",
+                        "IMS003",
+                        null
+                )
+        );
+
+        List<IssueEntry> issues = detector.detectAll(
+                errorCodes,
+                List.of(),
+                List.of()
+        );
+
+        assertNoErrorCodeIssues(issues);
+    }
+
+    @Test
+    void shouldTrimMessagesForComparisonAndPreserveOriginalText() {
+
+        List<ErrorCodeEntry> errorCodes = List.of(
+                errorCode(
+                        "benefits",
+                        "BenefitsErrorCodes",
+                        "BenefitsErrorCodes.java",
+                        "FIRST_ERROR",
+                        "IMS001",
+                        "\u2003Shared message\u2003"
+                ),
+                errorCode(
+                        "settlement",
+                        "SettlementErrorCodes",
+                        "SettlementErrorCodes.java",
+                        "SECOND_ERROR",
+                        "IMS002",
+                        "Shared message "
+                )
+        );
+
+        List<IssueEntry> findings = issuesOfType(
+                detector.detectAll(errorCodes, List.of(), List.of()),
+                "DIFFERENT_ERROR_CODES_SAME_MESSAGE"
+        );
+
+        assertEquals(1, findings.size());
+        assertTrue(findings.get(0).getDetails()
+                .contains("original message \"\u2003Shared message\u2003\""));
+        assertTrue(findings.get(0).getDetails()
+                .contains("original message \"Shared message \""));
+    }
+
+    @Test
+    void shouldNotDuplicateFindingsForMappingsRepeatedAcrossRepositories() {
+
+        List<ErrorCodeEntry> errorCodes = List.of(
+                errorCode("repo-a", "EnumA", "A.java", "ONE", "IMS001", "Message one"),
+                errorCode("repo-b", "EnumB", "B.java", "ONE_ALT", "IMS001", "Message one"),
+                errorCode("repo-c", "EnumC", "C.java", "ONE_OTHER", "IMS001", "Message one"),
+                errorCode("repo-a", "EnumA", "A.java", "TWO", "IMS001", "Message two"),
+                errorCode("repo-b", "EnumB", "B.java", "TWO_ALT", "IMS001", "Message two"),
+                errorCode("repo-c", "EnumC", "C.java", "TWO_OTHER", "IMS001", "Message two")
+        );
+
+        List<IssueEntry> findings = issuesOfType(
+                detector.detectAll(errorCodes, List.of(), List.of()),
+                "SAME_ERROR_CODE_DIFFERENT_MESSAGES"
+        );
+
+        assertEquals(1, findings.size());
+        assertTrue(findings.get(0).getDetails().contains("repo-a"));
+        assertTrue(findings.get(0).getDetails().contains("repo-b"));
+        assertTrue(findings.get(0).getDetails().contains("repo-c"));
+    }
+
+    @Test
+    void shouldOnlyEmitTheTwoApprovedErrorCodeIssueCategories() {
+
+        List<ErrorCodeEntry> errorCodes = List.of(
+                errorCode("repo-a", "EnumA", "A.java", "NAME_A", "IMS001", "Message one"),
+                errorCode("repo-b", "EnumB", "B.java", "NAME_B", "IMS002", "Message one"),
+                errorCode("repo-c", "EnumC", "C.java", "NAME_C", "IMS001", "Message two")
+        );
+
+        Set<String> issueTypes = detector.detectAll(
+                        errorCodes,
+                        List.of(),
+                        List.of()
+                ).stream()
+                .map(IssueEntry::getIssueType)
+                .collect(Collectors.toSet());
+
+        assertEquals(
+                Set.of(
+                        "DIFFERENT_ERROR_CODES_SAME_MESSAGE",
+                        "SAME_ERROR_CODE_DIFFERENT_MESSAGES"
+                ),
+                issueTypes
+        );
+    }
 
     @Test
     void shouldDetectExceptionWithoutHandler() {
@@ -300,32 +303,14 @@ class IssueDetectorTest {
         );
 
         List<IssueEntry> exceptionIssues =
-                issuesOfType(
-                        issues,
-                        "EXCEPTION_WITHOUT_HANDLER"
-                );
+                issuesOfType(issues, "EXCEPTION_WITHOUT_HANDLER");
 
         assertEquals(1, exceptionIssues.size());
-
-        assertEquals(
-                "benefits",
-                exceptionIssues.get(0).getRepo()
-        );
-
-        assertTrue(
-                exceptionIssues.get(0).getDetails()
-                        .contains("BalanceException")
-        );
-
-        assertEquals(
-                "BalanceException.java",
-                exceptionIssues.get(0).getFile()
-        );
+        assertEquals("benefits", exceptionIssues.get(0).getRepo());
+        assertTrue(exceptionIssues.get(0).getDetails()
+                .contains("BalanceException"));
+        assertEquals("BalanceException.java", exceptionIssues.get(0).getFile());
     }
-
-    // ---------------------------------------------------------
-    // TEST 8: Handler references an undefined local exception.
-    // ---------------------------------------------------------
 
     @Test
     void shouldDetectHandlerReferencingUndefinedException() {
@@ -346,22 +331,12 @@ class IssueDetectorTest {
         );
 
         List<IssueEntry> undefinedIssues =
-                issuesOfType(
-                        issues,
-                        "HANDLER_EXCEPTION_UNDEFINED"
-                );
+                issuesOfType(issues, "HANDLER_EXCEPTION_UNDEFINED");
 
         assertEquals(1, undefinedIssues.size());
-
-        assertTrue(
-                undefinedIssues.get(0).getDetails()
-                        .contains("MissingException")
-        );
+        assertTrue(undefinedIssues.get(0).getDetails()
+                .contains("MissingException"));
     }
-
-    // ---------------------------------------------------------
-    // TEST 9: A matching exception and handler should not be flagged.
-    // ---------------------------------------------------------
 
     @Test
     void shouldNotReportExceptionWhenMatchingHandlerExists() {
@@ -402,10 +377,6 @@ class IssueDetectorTest {
         );
     }
 
-    // ---------------------------------------------------------
-    // TEST 10: Known external exceptions should not be flagged.
-    // ---------------------------------------------------------
-
     @Test
     void shouldNotReportKnownExternalExceptionsAsUndefined() {
 
@@ -432,23 +403,34 @@ class IssueDetectorTest {
         );
     }
 
-    // ---------------------------------------------------------
-    // HELPER METHODS
-    // ---------------------------------------------------------
-
     private ErrorCodeEntry errorCode(
             String repo,
             String enumClass,
             String file,
             String entryName,
-            String codeValue) {
+            String codeValue,
+            String errorMessage) {
 
         return new ErrorCodeEntry(
                 repo,
                 enumClass,
                 file,
                 entryName,
-                codeValue
+                codeValue,
+                errorMessage
+        );
+    }
+
+    private void assertNoErrorCodeIssues(List<IssueEntry> issues) {
+        assertTrue(
+                issues.stream().noneMatch(issue ->
+                        issue.getIssueType().equals(
+                                "DIFFERENT_ERROR_CODES_SAME_MESSAGE"
+                        )
+                        || issue.getIssueType().equals(
+                                "SAME_ERROR_CODE_DIFFERENT_MESSAGES"
+                        )
+                )
         );
     }
 

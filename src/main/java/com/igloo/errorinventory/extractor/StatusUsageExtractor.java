@@ -39,7 +39,6 @@ public class StatusUsageExtractor {
                     continue;
                 }
 
-                // Examine return statements inside the handler method.
                 for (ReturnStmt returnStmt : method.findAll(ReturnStmt.class)) {
 
                     if (returnStmt.getExpression().isEmpty()) {
