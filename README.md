@@ -15,10 +15,14 @@ The tool does not modify the scanned repositories or their source files.
 - [Issue Detection Rules](#issue-detection-rules)
 - [Generated Reports](#generated-reports)
 - [Prerequisites](#prerequisites)
+- [Quick Start](#quick-start)
 - [Build Instructions](#build-instructions)
+- [JAR Packaging and Distribution](#jar-packaging-and-distribution)
 - [Execution Instructions](#execution-instructions)
+- [VS Code Launch Configuration](#vs-code-launch-configuration)
 - [CLI Arguments](#cli-arguments)
 - [Output Directory Structure](#output-directory-structure)
+- [Troubleshooting](#troubleshooting)
 - [Functional Validation Results](#functional-validation-results)
 - [Project Structure](#project-structure)
 - [Design Considerations](#design-considerations)
@@ -60,6 +64,7 @@ The application only accepts these approved repository names:
 | `igloo-settlement-management-service` |
 | `igloo-member-plan-management-service` |
 
+Each repository folder must be a direct child of the directory supplied through `--repos-root`.
 Source scanning is limited to `src/main/java`. Test sources and generated `target` directories are outside that source scope.
 
 ## Features
@@ -86,6 +91,7 @@ Source scanning is limited to `src/main/java`. Test sources and generated `targe
 | JUnit Jupiter | 5.11.4 |
 | Maven Compiler Plugin | 3.13.0 |
 | Maven Surefire Plugin | 3.5.2 |
+| Maven Shade Plugin | 3.6.0 |
 
 The Maven build does not specify a Maven version requirement.
 
@@ -193,59 +199,158 @@ Cross-repository error-code findings include all contributing repository and sou
 
 Missing property mappings produce an empty message and are excluded from issue comparisons. They remain visible as empty `error_message` values in the error-code CSV.
 
+The output directory and each repository-specific output folder are created as reports are written. The writers create the needed directory path automatically; the application does not need a pre-existing output folder. Report files with the same names are overwritten when a subsequent scan writes into the same location.
+
+Open the CSV reports in a spreadsheet or text editor and the Markdown summary in a Markdown viewer or text editor. The reports contain:
+
+| Report | What it contains |
+|---|---|
+| `_error_codes.csv` | Extracted error-code entries, their source enum/file, code value, and matching message (empty if no mapping was found). |
+| `_exceptions.csv` | Locally declared exception classes and their source files. |
+| `_handlers.csv` | Exception types referenced by discovered advisory handlers. |
+| `_status_usage.csv` | HTTP status values and their occurrence counts. |
+| `_issues.csv` | Detected issues, category, representative repository/source file, and details. Cross-repository error-code details may name contributors from other repositories. |
+| `_summary.md` | Repository scan/extraction totals and counts for each of the four issue categories. |
+
+An all-repository run attempts each of the five approved names. Missing repository folders are warned about and skipped; reports are written for repositories selected for scanning.
+
 ## Prerequisites
 
-- JDK 17
-- Maven
-- A parent directory containing the repository folders to scan
-- At least one approved repository checkout
+- JDK 17 for compiling and running the application
+- Maven, available as `mvn` in PowerShell
+- Git, if you will clone the project or the service repositories
+- Access to this project and the five approved Igloo repository checkouts
+- VS Code with Java support, if you will use Run and Debug
 
-## Build Instructions
+## Quick Start
 
-Run the following command from the project root:
+### 1. Obtain the project and service repositories
 
-```powershell
-mvn clean package
+Get the Error Inventory Tool project from the source-control location provided by your organization, or use the checkout you already have. Obtain the five Igloo repositories from their authorized source-control locations as well. Their URLs are not recorded in this project, so use the URLs and access method provided by your organization; the tool does not clone them.
+
+### 2. Arrange the folders
+
+The tool project and the service-repository parent may be in different locations. Set the repository-root environment variable to the parent directory that directly contains all five checkout folders:
+
+```text
+<your workspace>\
+├── error-inventory-tool\
+│   ├── pom.xml
+│   └── output\                    (created when reports are written)
+└── <repository-parent>\            <-- IGLOO_REPOS_ROOT points here
+    ├── igloo-benefits-management-service\
+    ├── igloo-non-cde-card-management-service\
+    ├── igloo-cde-card-management-service\
+    ├── igloo-settlement-management-service\
+    └── igloo-member-plan-management-service\
 ```
 
-For a clean verification that avoids an existing OneDrive lock, Maven clean may be run on a temporary copy of the source tree. If `mvn clean` encounters a file-lock limitation in the current OneDrive workspace, use:
+Each service folder must be a direct child of the repository parent and use the exact name shown. The tool reads Java files under each repository's `src/main/java` and reads its `src/main/resources/error_messages.properties`.
+
+### 3. Configure the repository root on Windows
+
+Configure `IGLOO_REPOS_ROOT` locally for your Windows account. Replace the placeholder with your own absolute path to the parent directory, not a path to one of the service folders:
 
 ```powershell
+[Environment]::SetEnvironmentVariable(
+  'IGLOO_REPOS_ROOT',
+  '<absolute path to your repository parent>',
+  'User'
+)
+```
+
+To set it only for the current PowerShell window, use `$env:IGLOO_REPOS_ROOT = '<absolute path to your repository parent>'`. Check it before running:
+
+```powershell
+if ([string]::IsNullOrWhiteSpace($env:IGLOO_REPOS_ROOT)) {
+  throw 'Set IGLOO_REPOS_ROOT to the parent of the five service repositories.'
+}
+$expectedRepositories = @(
+  'igloo-benefits-management-service',
+  'igloo-non-cde-card-management-service',
+  'igloo-cde-card-management-service',
+  'igloo-settlement-management-service',
+  'igloo-member-plan-management-service'
+)
+$expectedRepositories | ForEach-Object {
+  if (-not (Test-Path (Join-Path $env:IGLOO_REPOS_ROOT $_))) {
+    throw "Repository folder missing: $_"
+  }
+}
+```
+
+Restart VS Code after changing the persistent user environment variable so VS Code inherits it. Each developer must configure their own value; no personal repository path belongs in project files.
+
+### 4. Open, build, and launch
+
+```powershell
+cd <path to the Error Inventory Tool project>
+mvn test
 mvn package
 ```
 
-The Maven configuration sets Java release 17 and produces:
+Open the Error Inventory Tool project folder (the folder containing `pom.xml`) in VS Code. Select JDK 17 for the project, let the Java extension import the Maven project, then open **Run and Debug** and select **Main**. The launch uses `IGLOO_REPOS_ROOT` and writes reports beneath the workspace's `output` directory. It omits `--repo`, so the application scans every approved repository folder it finds.
+
+The same build produces `target/error-inventory-tool-1.0-SNAPSHOT.jar`. The JAR can be run from PowerShell as described in [Execution Instructions](#execution-instructions).
+
+### 5. Open the reports
+
+The output directory is created automatically. Open `output\<repository-name>\` for that repository's six reports. Start with `<repository-name>_issues.csv` for finding details and `<repository-name>_summary.md` for scan and issue totals. See [Generated Reports](#generated-reports) for the full list and schemas.
+
+## Build Instructions
+
+Run these commands from the project root, using JDK 17:
+
+```powershell
+mvn test
+mvn package
+```
+
+The Maven compiler is configured with Java release 17. The `package` lifecycle runs the tests and creates:
 
 ```text
 target/error-inventory-tool-1.0-SNAPSHOT.jar
 ```
 
-This is a normal JAR and is not configured as a shaded/fat JAR. It must be launched with JavaParser and Picocli on the runtime classpath.
+`mvn test` runs the unit tests without packaging. `mvn package` runs the tests and packages the application.
+
+## JAR Packaging and Distribution
+
+The Maven Shade Plugin 3.6.0 runs during the `package` phase and creates `target/error-inventory-tool-1.0-SNAPSHOT.jar`. This is a shaded executable JAR: it contains the application classes and runtime dependencies, and its manifest declares `com.igloo.errorinventory.Main` as `Main-Class`.
+
+The runtime dependencies declared in `pom.xml` are:
+
+| Dependency | Version | Purpose |
+|---|---:|---|
+| JavaParser Core (`com.github.javaparser:javaparser-core`) | 3.27.1 | Parses Java source |
+| Picocli (`info.picocli:picocli`) | 4.7.7 | Parses CLI options |
+
+JUnit Jupiter 5.11.4 is test-scoped and is not bundled as a runtime dependency. Maven resolves the runtime dependencies from the configured artifact repositories during the build. No separate dependency classpath is needed when running the resulting shaded JAR.
+
+For distribution, provide `target/error-inventory-tool-1.0-SNAPSHOT.jar`. The recipient needs a Java 17-compatible runtime, but does not need Maven or a separately assembled dependency classpath to execute the JAR.
 
 ## Execution Instructions
 
-The application entry point is `com.igloo.errorinventory.Main`. With Maven dependencies available, a Windows PowerShell example is:
+The application entry point is `com.igloo.errorinventory.Main`. After building with `mvn package`, run the shaded JAR in Windows PowerShell. Ensure `IGLOO_REPOS_ROOT` is configured first:
 
 ```powershell
-$javaparser = "$env:USERPROFILE\.m2\repository\com\github\javaparser\javaparser-core\3.27.1\javaparser-core-3.27.1.jar"
-$picocli = "$env:USERPROFILE\.m2\repository\info\picocli\picocli\4.7.7\picocli-4.7.7.jar"
-
-java "-cp" "target\error-inventory-tool-1.0-SNAPSHOT.jar;$javaparser;$picocli" com.igloo.errorinventory.Main `
-  --repos-root "C:\work\management-services" `
-  --output "C:\work\error-inventory-output"
+java -jar .\target\error-inventory-tool-1.0-SNAPSHOT.jar `
+  --repos-root "$env:IGLOO_REPOS_ROOT" `
+  --output ".\output\final-validation"
 ```
 
-The parent folder passed through `--repos-root` must contain the repository folders directly beneath it.
+Choose a new output directory when you need to preserve previous reports; files with matching names in an existing output directory are overwritten. The parent passed to `--repos-root` must directly contain the approved repository folders. CLI help is available without scan arguments:
+
+```powershell
+java -jar .\target\error-inventory-tool-1.0-SNAPSHOT.jar --help
+```
 
 ### Scan One Repository
 
 ```powershell
-$javaparser = "$env:USERPROFILE\.m2\repository\com\github\javaparser\javaparser-core\3.27.1\javaparser-core-3.27.1.jar"
-$picocli = "$env:USERPROFILE\.m2\repository\info\picocli\picocli\4.7.7\picocli-4.7.7.jar"
-
-java "-cp" "target\error-inventory-tool-1.0-SNAPSHOT.jar;$javaparser;$picocli" com.igloo.errorinventory.Main `
-  --repos-root "C:\work\management-services" `
-  --output "C:\work\error-inventory-output" `
+java -jar .\target\error-inventory-tool-1.0-SNAPSHOT.jar `
+  --repos-root "$env:IGLOO_REPOS_ROOT" `
+  --output ".\output\one-repository" `
   --repo igloo-benefits-management-service
 ```
 
@@ -255,6 +360,21 @@ java "-cp" "target\error-inventory-tool-1.0-SNAPSHOT.jar;$javaparser;$picocli" c
 mvn test
 ```
 
+## VS Code Launch Configuration
+
+Open the Error Inventory Tool project folder in VS Code, configure `IGLOO_REPOS_ROOT` in the environment inherited by VS Code, and use **Run and Debug** > **Main**. The `Main` configuration in `.vscode/launch.json` uses:
+
+| Setting | Configured value |
+|---|---|
+| Main class | `com.igloo.errorinventory.Main` |
+| Project | `error-inventory-tool` |
+| Classpath | `$Auto` for the imported Maven project and its dependencies |
+| `--repos-root` | `${env:IGLOO_REPOS_ROOT}` |
+| `--output` | `${workspaceFolder}/output` |
+| `--repo` | Omitted; all available approved repositories are scanned |
+
+The Maven project targets Java 17. Ensure VS Code uses a JDK 17 runtime and has completed Maven project import/dependency resolution before launching. The separate **Current File** and **App** entries are not the full inventory scan; choose **Main**.
+
 ## CLI Arguments
 
 | Argument | Requirement | Description |
@@ -262,6 +382,7 @@ mvn test
 | `--repos-root` | Required | Parent directory that contains repository folders. |
 | `--output` | Required | Directory under which repository report folders are created. |
 | `--repo` | Optional | Approved repository name to scan. When omitted, the tool attempts all five approved repositories. |
+| `--help` | Optional | Prints usage and exits without requiring scan arguments. |
 
 An approved repository supplied through `--repo` must exist beneath `--repos-root`. An invalid or missing repository is reported and, for single-repository mode, no reports are generated.
 
@@ -289,9 +410,25 @@ C:\work\error-inventory-output\
     └── igloo-settlement-management-service_summary.md
 ```
 
+## Troubleshooting
+
+| Problem | What to check |
+|---|---|
+| Java version or compiler errors | Use JDK 17 for both Maven and the VS Code Java project. Check `java -version` and `mvn -version`; the latter also shows which Java runtime Maven uses. If Maven reports an invalid `JAVA_HOME`, set it to the JDK installation root (not its `bin` folder). |
+| Maven cannot resolve dependencies | Confirm Maven can reach the configured artifact repositories and that any required proxy or repository settings are present in Maven settings. Retry `mvn package` after connectivity is restored. |
+| `IGLOO_REPOS_ROOT` is empty or not visible in VS Code | Check `$env:IGLOO_REPOS_ROOT` in PowerShell and verify that it names the parent of the five service folders. If you set a persistent user variable while VS Code was open, restart VS Code so it inherits the updated environment. |
+| Repository folders are reported missing | Check spelling and ensure each checkout is a direct child of `--repos-root`, with one of the five exact approved names. In all-repository mode, missing folders are skipped with a warning; if none are found, there is nothing to scan. |
+| Repository-root path is incorrect | Set `--repos-root` to the parent directory containing the five service folders, not to the tool project or a service folder. Confirm that the directory exists. |
+| `error_messages.properties` is missing or unreadable | Check for `src/main/resources/error_messages.properties` in that service checkout. The scan warns and continues with empty message values; entries without mappings are excluded from error-code comparisons. |
+| Java files fail to parse | Review the warning for the affected file. The parser is configured for Java 17; an unsupported syntax level, malformed/unreadable file, or source I/O issue can cause that file to be skipped while scanning continues. |
+| Runtime dependency/class-not-found error | Rebuild with `mvn clean verify` and confirm the Shade Plugin completed successfully. The generated JAR bundles JavaParser 3.27.1 and Picocli 4.7.7. In VS Code, confirm Maven project import/dependency resolution. |
+| VS Code launch does not resolve its project or classpath | Select the **Main** configuration, use JDK 17, and wait for Maven project import/dependency resolution. The launch uses `$Auto` for the project classpath and requires `IGLOO_REPOS_ROOT` in the VS Code process environment. |
+| Output cannot be created or overwritten | Choose an output path where your account has write permission. Close report files that may be held open by another application before running again. |
+| OneDrive or another sync client reports a file lock | Close open reports and allow synchronization to finish; use a writable local output directory if needed. If a lock prevents Maven from cleaning `target`, try `mvn package` without cleaning or build from a separate local project copy. |
+
 ## Functional Validation Results
 
-The latest functional validation used all five repositories and preserved its reports under `output/functional-validation-2026-12-08`.
+The historical functional validation from 2026-12-08 is retained below. The packaged-JAR validation performed on 2026-12-09 is recorded separately so the earlier results are not overwritten.
 
 ### Repository Scanning
 
@@ -341,6 +478,26 @@ Twenty-six extracted error-code entries lacked matching keys in their repository
 | Working-tree clean phase | Encountered a OneDrive file-lock limitation; validation continued with the clean-phase workaround |
 
 Six report types were generated for each of the five repositories under `output/functional-validation-2026-12-08`.
+
+### Packaged JAR Validation (2026-12-09)
+
+The shaded JAR was built and run against the five repositories under the repository root already configured by the **Main** launch entry. The CLI run omitted `--repo`. Reports were written to a new directory, `output/packaged-validation-2026-12-09`, so existing reports were preserved.
+
+| Check | Result |
+|---|---|
+| JAR | `target/error-inventory-tool-1.0-SNAPSHOT.jar` |
+| Packaging | JDK 17; manifest contains `Main-Class: com.igloo.errorinventory.Main`; application classes, JavaParser, and Picocli confirmed in the JAR |
+| `java -jar ... --help` | Passed; usage printed and process exited successfully |
+| Full packaged-JAR scan | 5 repositories processed; no `--repo` argument |
+| Java files | 507 identified and parsed; 0 parse failures |
+| Error-message files | Loaded for all five repositories |
+| Runtime errors / repository warnings | 0 / 0 |
+| Reports | 30 files: six report types for each repository |
+| Missing error-message mappings | 26 |
+| Issue counts | 8 `DIFFERENT_ERROR_CODES_SAME_MESSAGE`; 47 `SAME_ERROR_CODE_DIFFERENT_MESSAGES`; 1 `EXCEPTION_WITHOUT_HANDLER`; 0 `HANDLER_EXCEPTION_UNDEFINED` (56 total) |
+| Tests | 15 passed, 0 failures, 0 errors (`AppTest`: 2; `IssueDetectorTest`: 13) |
+| Maven verification | `mvn verify` succeeded in the workspace; `mvn clean verify` succeeded from a temporary copy. The workspace clean phase could not remove a locked `target\classes` directory. |
+| VS Code launch | The existing `Main` launch paths and full-scan arguments were preserved. The Java debugger build did not complete in this environment, so an actual VS Code launch remains unverified; the equivalent packaged-JAR run using the configured repository root completed successfully. |
 
 ## Project Structure
 

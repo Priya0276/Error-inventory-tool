@@ -41,7 +41,8 @@ import picocli.CommandLine.Option;
 
 @CommandLine.Command(
         name = "error-inventory",
-        description = "Scans Igloo repositories and generates error inventory reports."
+        description = "Scans Igloo repositories and generates error inventory reports.",
+        mixinStandardHelpOptions = true
 )
 public class InventoryCommand implements Runnable {
 
